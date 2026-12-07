@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>베이스 지판 트레이너</title>
+<style>
+  :root {
+    --bg: #15171c;
+    --panel: #1e2128;
+    --panel-2: #262a33;
+    --line: #333845;
+    --text: #e9e6df;
+    --muted: #9aa0ab;
+    --accent: #ff9f1c;
+    --good: #2ecc71;
+    --bad: #ef5350;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  .app { max-width: 1200px; margin: 0 auto; padding: 16px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .modes { display: flex; gap: 4px; background: var(--panel); padding: 4px; border-radius: 999px; flex-wrap: wrap; }
+  .modes button { border: 0; background: transparent; padding: 8px 14px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+  .modes button.active { background: var(--accent); color: #1a1205; font-weight: 700; }
+  .modes button:not(.active):hover { color: var(--text); }
+
+  .hud { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
+    background: var(--panel); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px; min-height: 84px; }
+  .hud-main { display: flex; align-items: center; gap: 18px; }
+  #staff { width: auto; flex: none; display: block; }
+  #staff[hidden] { display: none; }
+  .prompt { font-size: 22px; font-weight: 700; }
+  .prompt .big { color: var(--accent); font-size: 30px; padding: 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 4px; min-height: 20px; }
+  .sub.good { color: var(--good); }
+  .sub.bad { color: var(--bad); }
+  .score { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { background: var(--panel-2); border-radius: 10px; padding: 6px 12px; text-align: center; min-width: 64px; }
+  .chip b { display: block; font-size: 18px; }
+  .chip small { color: var(--muted); font-size: 11px; }
+  .chip.timer b { color: var(--accent); }
+  .btn { border: 1px solid var(--line); background: var(--panel-2); padding: 8px 14px; border-radius: 10px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; font-weight: 700; }
+  .btn:disabled { opacity: .4; cursor: default; }
+
+  .board-wrap { overflow-x: auto; background: var(--panel); border-radius: var(--radius); padding: 10px 6px 4px; }
+  svg#board { display: block; width: 100%; height: auto; user-select: none; }
+  #board .cell { fill: transparent; }
+  #board.clickable .cell { cursor: pointer; }
+  #board.clickable .cell:hover { fill: rgba(255,255,255,.09); }
+  #board .cell.off { fill: rgba(0,0,0,.45); pointer-events: none; }
+  #board .row-dim { fill: rgba(0,0,0,.35); pointer-events: none; }
+  #board .fretnum { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+  #board .strlabel { fill: var(--muted); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  #board .mark circle { stroke: rgba(0,0,0,.4); stroke-width: 1.5; }
+  #board .mark text { font-size: 12px; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  #board .mark { pointer-events: none; }
+  #board .mark.target circle { fill: var(--accent); transform-box: fill-box; transform-origin: center; animation: pulse 1s ease-in-out infinite; }
+  #board .mark.target text { fill: #1a1205; }
+  #board .mark.good circle { fill: var(--good); }
+  #board .mark.good text { fill: #06210f; }
+  #board .mark.bad circle { fill: var(--bad); }
+  #board .mark.bad text { fill: #fff; }
+  #board .mark.hint circle { fill: none; stroke: var(--good); stroke-width: 3; stroke-dasharray: 4 3; }
+  #board .mark.hint text { fill: var(--good); }
+  #board .mark.note circle { fill: #f1ece0; }
+  #board .mark.note text { fill: #2a1d10; }
+  #board .mark.note.acc circle { fill: #8d7b62; }
+  #board .mark.note.acc text { fill: #fff6e6; font-size: 10px; }
+  #board .mark.note.hl circle { fill: var(--accent); }
+  #board .mark.note.hl text { fill: #1a1205; }
+  #board .mark.note.faded { opacity: .22; }
+  #board .mark.heat text { fill: #fff; font-size: 10px; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+
+  .answers { display: grid; grid-template-columns: repeat(14, 1fr); grid-template-rows: 48px 52px; gap: 6px;
+    max-width: 640px; margin: 14px auto 0; }
+  .answers button { border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 16px; }
+  .answers button.nat { grid-row: 2; background: #ece7db; color: #1e1a14; }
+  .answers button.acc { grid-row: 1; background: #2b2f39; color: var(--text); font-size: 14px; }
+  .answers button:hover { filter: brightness(1.12); }
+  .answers button.good { background: var(--good) !important; color: #06210f !important; }
+  .answers button.bad { background: var(--bad) !important; color: #fff !important; }
+  .answers button.sel { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .answers button[hidden] { display: none; }
+  .answers.nat-only { grid-template-rows: 52px; }
+  .answers.nat-only button.nat { grid-row: 1; }
+  .hint-keys { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  .panel { background: var(--panel); border-radius: var(--radius); padding: 14px 18px; margin-top: 12px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 22px; }
+  .field label.title { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .field select, .field input[type=number] { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .field input[type=number] { width: 64px; }
+  .checks { display: flex; gap: 10px; flex-wrap: wrap; }
+  .checks label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .seg { display: inline-flex; background: var(--panel-2); border-radius: 8px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+  .seg button.active { background: var(--line); color: var(--text); font-weight: 700; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .stat-card { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+  .stat-card .n { font-weight: 800; font-size: 18px; }
+  .stat-card .bar { height: 6px; background: var(--line); border-radius: 3px; margin: 6px 0 4px; overflow: hidden; }
+  .stat-card .bar i { display: block; height: 100%; }
+  .stat-card small { color: var(--muted); font-size: 12px; }
+  .legend { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin: 10px 0 12px; }
+  .legend .grad { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, hsl(0 70% 48%), hsl(60 70% 45%), hsl(120 60% 40%)); }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 640px) {
+    .hud { grid-template-columns: 1fr; }
+    .score { justify-content: flex-start; }
+    .prompt { font-size: 18px; }
+    .answers { grid-template-rows: 44px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🎸 베이스 지판 <span>트레이너</span></h1>
+    <nav class="modes" id="modes">
+      <button data-mode="name">음 이름 맞히기</button>
+      <button data-mode="find">위치 찾기</button>
+      <button data-mode="all">모든 위치 찾기</button>
+      <button data-mode="staff">오선보 읽기</button>
+      <button data-mode="study">지판 보기</button>
+      <button data-mode="stats">내 기록</button>
+    </nav>
+  </header>
+
+  <section class="hud">
+    <div class="hud-main">
+      <svg id="staff" xmlns="http://www.w3.org/2000/svg" hidden></svg>
+      <div>
+        <div class="prompt" id="prompt"></div>
+        <div class="sub" id="sub"></div>
+      </div>
+    </div>
+    <div class="score" id="score">
+      <div class="chip"><b id="sc-correct">0</b><small>정답</small></div>
+      <div class="chip"><b id="sc-acc">–</b><small>정확도</small></div>
+      <div class="chip"><b id="sc-streak">0</b><small>연속</small></div>
+      <div class="chip timer" id="timer-chip" hidden><b id="sc-timer">60</b><small>남은 초</small></div>
+      <button class="btn primary" id="challenge-btn" title="60초 동안 최대한 많이 맞히기">60초 챌린지</button>
+    </div>
+  </section>
+
+  <div class="board-wrap"><svg id="board" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+  <div class="answers" id="answers"></div>
+  <div class="hint-keys" id="hint-keys">키보드: A–G 키 = 자연음, Shift + 키 = ♯ · Space = 건너뛰기</div>
+
+  <section class="panel" id="stats-panel" hidden>
+    <div class="row-between">
+      <h2>음별 기록</h2>
+      <button class="btn" id="reset-stats">기록 초기화</button>
+    </div>
+    <div class="legend"><span>정확도</span><span>낮음</span><div class="grad"></div><span>높음</span><span>· 칸의 숫자 = 정답률(%)</span></div>
+    <div class="stats-grid" id="stats-grid"></div>
+    <p class="sub" id="best-line"></p>
+  </section>
+
+  <section class="panel">
+    <h2>설정</h2>
+    <div class="settings">
+      <div class="field">
+        <label class="title">줄 수</label>
+        <div class="seg" id="set-strings">
+          <button data-v="4">4현</button><button data-v="5">5현</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="title">연습할 줄</label>
+        <div class="checks" id="set-active"></div>
+      </div>
+      <div class="field">
+        <label class="title">프렛 범위</label>
+        <input type="number" id="set-min" min="0" max="23"> ~
+        <input type="number" id="set-max" min="1" max="24">
+        <span class="seg" id="range-presets" style="margin-left:6px">
+          <button data-r="0,5">0–5</button><button data-r="0,12">0–12</button><button data-r="0,24">전체</button>
+        </span>
+      </div>
+      <div class="field">
+        <label class="title">출제 음</label>
+        <div class="seg" id="set-acc">
+          <button data-v="nat">자연음만</button><button data-v="all">반음 포함</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="title">반음 표기</label>
+        <div class="seg" id="set-accstyle">
+          <button data-v="sharp">♯</button><button data-v="flat">♭</button><button data-v="both">♯/♭</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="title">음 이름</label>
+        <div class="seg" id="set-naming">
+          <button data-v="letter">C D E</button><button data-v="sol">도 레 미</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="title">기타</label>
+        <div class="checks">
+          <label><input type="checkbox" id="set-sound"> 소리</label>
+          <label><input type="checkbox" id="set-weak"> 약한 음 자주 출제</label>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // ---------- 음악 데이터 ----------
+  const SHARP = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+  const FLAT  = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+  const SOL_SHARP = ['도','도♯','레','레♯','미','파','파♯','솔','솔♯','라','라♯','시'];
+  const SOL_FLAT  = ['도','레♭','레','미♭','미','파','솔♭','솔','라♭','라','시♭','시'];
+  const NATURAL = new Set([0,2,4,5,7,9,11]);
+  const LETTER_PC = { c:0, d:2, e:4, f:5, g:7, a:9, b:11 };
+  const TUNINGS = {
+    4: [ {name:'E', midi:28}, {name:'A', midi:33}, {name:'D', midi:38}, {name:'G', midi:43} ],
+    5: [ {name:'B', midi:23}, {name:'E', midi:28}, {name:'A', midi:33}, {name:'D', midi:38}, {name:'G', midi:43} ],
+  };
+  const INLAYS = [3,5,7,9,15,17,19,21];
+  const DOUBLE_INLAYS = [12,24];
+
+  // ---------- 저장 ----------
+  const STORE_KEY = 'bassFretboardTrainer.v1';
+  const DEFAULTS = {
+    mode: 'name', strings: 4, disabled: [], minFret: 0, maxFret: 12,
+    accidentals: false, accStyle: 'sharp', naming: 'letter', sound: true, weakFocus: true,
+  };
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) {}
+  const settings = Object.assign({}, DEFAULTS, saved.settings || {});
+  let stats = saved.stats || {};   // "openMidi-fret" -> {c, w, t}
+  let best = saved.best || {};     // mode -> best challenge score
+  const persist = () => localStorage.setItem(STORE_KEY, JSON.stringify({ settings, stats, best }));
+
+  // ---------- 상태 ----------
+  const state = {
+    q: null, locked: false, qStart: 0, advanceTimer: null, lastKey: null,
+    session: { correct: 0, total: 0, streak: 0 },
+    challenge: null, studyPc: null,
+  };
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const svg = $('board');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, parent) => {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+
+  // ---------- 헬퍼 ----------
+  function noteName(pc) {
+    const sol = settings.naming === 'sol';
+    const sh = sol ? SOL_SHARP : SHARP, fl = sol ? SOL_FLAT : FLAT;
+    if (NATURAL.has(pc)) return sh[pc];
+    if (settings.accStyle === 'flat') return fl[pc];
+    if (settings.accStyle === 'both') return sh[pc] + '/' + fl[pc];
+    return sh[pc];
+  }
+  const tuning = () => TUNINGS[settings.strings];
+  function activeStrings() {
+    const act = tuning().filter(s => !settings.disabled.includes(s.midi));
+    return act.length ? act : tuning();
+  }
+  const keyOf = (stringMidi, fret) => stringMidi + '-' + fret;
+  const pcOf = (stringMidi, fret) => (stringMidi + fret) % 12;
+  const inRange = (f) => f >= settings.minFret && f <= settings.maxFret;
+  const allowedPc = (pc) => settings.accidentals || NATURAL.has(pc);
+
+  function candidates() {
+    const out = [];
+    for (const s of activeStrings())
+      for (let f = settings.minFret; f <= settings.maxFret; f++) {
+        const pc = pcOf(s.midi, f);
+        if (allowedPc(pc)) out.push({ string: s, fret: f, pc, key: keyOf(s.midi, f) });
+      }
+    return out;
+  }
+
+  function weightOf(key) {
+    if (!settings.weakFocus) return 1;
+    const st = stats[key];
+    if (!st) return 2.2;  // 아직 안 나온 칸
+    const n = st.c + st.w;
+    const err = st.w / n;
+    const avg = st.c ? st.t / st.c / 1000 : 6;
+    const slow = Math.min(Math.max(avg - 1.2, 0), 5) / 5;
+    const confidence = Math.min(n, 8) / 8;  // 적게 본 칸은 조금 더
+    return 0.6 + err * 6 + slow * 2 + (1 - confidence);
+  }
+  function pickWeighted(list, wFn) {
+    const ws = list.map(wFn);
+    const sum = ws.reduce((a, b) => a + b, 0);
+    if (sum <= 0) return list[Math.floor(Math.random() * list.length)];
+    let r = Math.random() * sum;
+    for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+
+  function record(key, ok, ms) {
+    const st = stats[key] || (stats[key] = { c: 0, w: 0, t: 0 });
+    if (ok) { st.c++; st.t += Math.min(ms, 15000); } else st.w++;
+    persist();
+  }
+
+  // ---------- 소리 ----------
+  let actx = null;
+  function play(midi, dur = 0.9) {
+    if (!settings.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t = actx.currentTime;
+      const f = 440 * Math.pow(2, (midi - 69) / 12);
+      const out = actx.createGain();
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const lp = actx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2400, t);
+      lp.frequency.exponentialRampToValueAtTime(400, t + dur * 0.6);
+      lp.connect(out); out.connect(actx.destination);
+      // 노트북 스피커에서도 들리도록 기본음 + 배음
+      [[ 'sawtooth', 1, 0.5 ], [ 'sine', 2, 0.6 ], [ 'triangle', 1, 0.6 ]].forEach(([type, mul, g]) => {
+        const o = actx.createOscillator(), og = actx.createGain();
+        o.type = type; o.frequency.value = f * mul; og.gain.value = g;
+        o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.05);
+      });
+    } catch (e) {}
+  }
+  function buzz() {
+    if (!settings.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(90, t + 0.18);
+      g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.22);
+    } catch (e) {}
+  }
+
+  // ---------- 지판 그리기 ----------
+  const G = { labelW: 30, openW: 46, rowH: 46, top: 8, base: 74, taper: 0.972, wires: [], width: 0, height: 0 };
+  let marksLayer = null;
+
+  function rowOf(stringMidi) {
+    const disp = tuning().slice().reverse();  // 위쪽 = 높은 줄 (TAB과 같은 방향)
+    return disp.findIndex(s => s.midi === stringMidi);
+  }
+  const rowY = (row) => G.top + row * G.rowH + G.rowH / 2;
+  function fretCenterX(f) {
+    if (f === 0) return G.labelW + G.openW / 2;
+    return (G.wires[f - 1] + G.wires[f]) / 2;
+  }
+
+  function drawBoard() {
+    const maxF = Math.max(settings.maxFret, 12);
+    const n = tuning().length;
+    G.wires = [G.labelW + G.openW];
+    for (let i = 1; i <= maxF; i++) G.wires[i] = G.wires[i - 1] + G.base * Math.pow(G.taper, i - 1);
+    G.width = G.wires[maxF] + 10;
+    const boardTop = G.top, boardBot = G.top + n * G.rowH;
+    G.height = boardBot + 26;
+
+    svg.innerHTML = '';
+    svg.setAttribute('viewBox', `0 0 ${G.width} ${G.height}`);
+    svg.style.minWidth = Math.round(G.width * 0.72) + 'px';
+
+    const defs = el('defs', {}, svg);
+    const wood = el('linearGradient', { id: 'wood', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el('stop', { offset: '0', 'stop-color': '#4a2e1c' }, wood);
+    el('stop', { offset: '.5', 'stop-color': '#3a2315' }, wood);
+    el('stop', { offset: '1', 'stop-color': '#2d1a0f' }, wood);
+    const strG = el('linearGradient', { id: 'str', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el('stop', { offset: '0', 'stop-color': '#f3e3b5' }, strG);
+    el('stop', { offset: '1', 'stop-color': '#9c8550' }, strG);
+
+    // 지판 나무
+    el('rect', { x: G.wires[0], y: boardTop, width: G.wires[maxF] - G.wires[0], height: boardBot - boardTop, fill: 'url(#wood)', rx: 3 }, svg);
+
+    // 인레이
+    const midY = (boardTop + boardBot) / 2;
+    for (const f of INLAYS) if (f <= maxF) el('circle', { cx: fretCenterX(f), cy: midY, r: 7, fill: '#d9ceb3', opacity: .55 }, svg);
+    for (const f of DOUBLE_INLAYS) if (f <= maxF) {
+      el('circle', { cx: fretCenterX(f), cy: boardTop + G.rowH, r: 7, fill: '#d9ceb3', opacity: .55 }, svg);
+      el('circle', { cx: fretCenterX(f), cy: boardBot - G.rowH, r: 7, fill: '#d9ceb3', opacity: .55 }, svg);
+    }
+
+    // 프렛 와이어 + 너트
+    for (let i = 1; i <= maxF; i++) el('rect', { x: G.wires[i] - 1.5, y: boardTop, width: 3, height: boardBot - boardTop, fill: '#c8ccd2' }, svg);
+    el('rect', { x: G.wires[0] - 4, y: boardTop - 2, width: 7, height: boardBot - boardTop + 4, fill: '#ece4cf', rx: 2 }, svg);
+
+    // 프렛 번호
+    for (let f = 0; f <= maxF; f++) {
+      const t = el('text', { x: fretCenterX(f), y: boardBot + 17, class: 'fretnum' }, svg);
+      t.textContent = f;
+      if (INLAYS.includes(f) || DOUBLE_INLAYS.includes(f)) t.style.fill = '#d6cdb8';
+    }
+
+    // 줄 + 줄 이름
+    const disp = tuning().slice().reverse();
+    disp.forEach((s, row) => {
+      const y = rowY(row);
+      const thick = 1.6 + (s.midi < 30 ? 2.4 : s.midi < 35 ? 1.8 : s.midi < 40 ? 1.2 : 0.7) + (s.midi < 25 ? 0.6 : 0);
+      el('rect', { x: G.labelW + 4, y: y - thick / 2, width: G.width - G.labelW - 14, height: thick, fill: 'url(#str)' }, svg);
+      const lab = el('text', { x: G.labelW / 2, y, class: 'strlabel' }, svg);
+      lab.textContent = s.name;
+      if (settings.disabled.includes(s.midi)) lab.style.opacity = .3;
+    });
+
+    // 클릭 영역
+    disp.forEach((s, row) => {
+      for (let f = 0; f <= maxF; f++) {
+        const x0 = f === 0 ? G.labelW : G.wires[f - 1], x1 = f === 0 ? G.wires[0] : G.wires[f];
+        const disabled = !inRange(f) || (settings.disabled.includes(s.midi) && activeStrings().length !== tuning().length);
+        el('rect', { x: x0, y: G.top + row * G.rowH, width: x1 - x0, height: G.rowH,
+          class: 'cell' + (disabled ? ' off' : ''), 'data-s': s.midi, 'data-f': f }, svg);
+      }
+    });
+
+    marksLayer = el('g', {}, svg);
+  }
+
+  function clearMarks() { if (marksLayer) marksLayer.innerHTML = ''; }
+  function mark(stringMidi, fret, cls, label) {
+    const row = rowOf(stringMidi);
+    if (row < 0) return null;
+    const g = el('g', { class: 'mark ' + cls }, marksLayer);
+    const r = label && label.length > 2 ? 17 : 15;
+    el('circle', { cx: fretCenterX(fret), cy: rowY(row), r }, g);
+    if (label != null) {
+      const t = el('text', { x: fretCenterX(fret), y: rowY(row) + 0.5 }, g);
+      t.textContent = label;
+      if (label.length > 3) t.style.fontSize = '9px';
+    }
+    return g;
+  }
+
+  // ---------- 답 버튼 (피아노 배열) ----------
+  const NAT_COL = { 0: 1, 2: 3, 4: 5, 5: 7, 7: 9, 9: 11, 11: 13 };
+  const ACC_COL = { 1: 2, 3: 4, 6: 8, 8: 10, 10: 12 };
+  const answerBtns = {};
+  function buildAnswers() {
+    const box = $('answers');
+    box.innerHTML = '';
+    for (let pc = 0; pc < 12; pc++) {
+      const b = document.createElement('button');
+      const nat = NATURAL.has(pc);
+      b.className = nat ? 'nat' : 'acc';
+      b.style.gridColumn = `${nat ? NAT_COL[pc] : ACC_COL[pc]} / span 2`;
+      b.textContent = noteName(pc);
+      b.dataset.pc = pc;
+      b.addEventListener('click', () => onAnswer(pc));
+      box.appendChild(b);
+      answerBtns[pc] = b;
+    }
+    refreshAnswerVisibility();
+  }
+  function refreshAnswerVisibility() {
+    for (let pc = 0; pc < 12; pc++) {
+      const b = answerBtns[pc];
+      b.classList.remove('good', 'bad', 'sel');
+      b.hidden = settings.mode === 'name' && !settings.accidentals && !NATURAL.has(pc);
+      b.textContent = noteName(pc);
+    }
+    // 자연음만 출제할 땐 반음 줄을 접어서 빈 공간이 생기지 않게
+    const box = $('answers');
+    box.classList.toggle('nat-only', settings.mode === 'name' && !settings.accidentals);
+  }
+
+  // ---------- HUD ----------
+  function setPrompt(html, sub = '', subCls = '') {
+    $('prompt').innerHTML = html;
+    const s = $('sub'); s.textContent = sub; s.className = 'sub ' + subCls;
+  }
+  function updateScore() {
+    const s = state.session;
+    $('sc-correct').textContent = s.correct;
+    $('sc-acc').textContent = s.total ? Math.round(s.correct / s.total * 100) + '%' : '–';
+    $('sc-streak').textContent = s.streak;
+  }
+  function scoreAnswer(ok) {
+    const s = state.session;
+    s.total++;
+    if (ok) { s.correct++; s.streak++; } else s.streak = 0;
+    updateScore();
+  }
+  function scheduleNext(ms) {
+    clearTimeout(state.advanceTimer);
+    state.advanceTimer = setTimeout(() => { state.locked = false; nextQuestion(); }, ms);
+  }
+
+  // ---------- 문제 ----------
+  function nextQuestion() {
+    clearTimeout(state.advanceTimer);
+    state.locked = false;
+    clearMarks();
+    refreshAnswerVisibility();
+    const mode = settings.mode;
+    if (mode === 'name') newNameQ();
+    else if (mode === 'find') newFindQ();
+    else if (mode === 'all') newAllQ();
+    else if (mode === 'staff') newStaffQ();
+    else if (mode === 'study') showStudy();
+    else if (mode === 'stats') showStats();
+    state.qStart = performance.now();
+  }
+
+  function pickPosition() {
+    let list = candidates();
+    if (list.length > 1) list = list.filter(p => p.key !== state.lastKey);
+    const p = pickWeighted(list, p => weightOf(p.key));
+    state.lastKey = p.key;
+    return p;
+  }
+
+  // 1) 음 이름 맞히기
+  function newNameQ() {
+    const p = pickPosition();
+    state.q = { type: 'name', pos: p };
+    mark(p.string.midi, p.fret, 'target', '?');
+    setPrompt('표시된 자리의 음 이름은?', `${p.string.name}줄 ${p.fret}프렛`);
+  }
+  function onAnswer(pc) {
+    if (settings.mode === 'study') { toggleStudyPc(pc); return; }
+    if (settings.mode !== 'name' || state.locked || !state.q) return;
+    if (!settings.accidentals && !NATURAL.has(pc)) return;
+    const p = state.q.pos;
+    const ms = performance.now() - state.qStart;
+    const ok = pc === p.pc;
+    state.locked = true;
+    record(p.key, ok, ms);
+    scoreAnswer(ok);
+    clearMarks();
+    if (ok) {
+      answerBtns[pc].classList.add('good');
+      mark(p.string.midi, p.fret, 'good', noteName(p.pc));
+      play(p.string.midi + p.fret);
+      setPrompt(`정답! <span class="big">${noteName(p.pc)}</span>`, `${(ms / 1000).toFixed(1)}초`, 'good');
+      scheduleNext(650);
+    } else {
+      answerBtns[pc].classList.add('bad');
+      answerBtns[p.pc].classList.add('good');
+      mark(p.string.midi, p.fret, 'bad', noteName(p.pc));
+      buzz();
+      setTimeout(() => play(p.string.midi + p.fret), 200);
+      setPrompt(`아쉬워요 — 정답은 <span class="big">${noteName(p.pc)}</span>`, `${p.string.name}줄 ${p.fret}프렛`, 'bad');
+      scheduleNext(1600);
+    }
+  }
+
+  // 2) 위치 찾기 (한 줄에서)
+  function newFindQ() {
+    const p = pickPosition();
+    const answers = [];
+    for (let f = settings.minFret; f <= settings.maxFret; f++) if (pcOf(p.string.midi, f) === p.pc) answers.push(f);
+    state.q = { type: 'find', pos: p, answers };
+    setPrompt(`<span class="big">${p.string.name}</span>줄에서 <span class="big">${noteName(p.pc)}</span> 찾기`,
+      `프렛 ${settings.minFret}–${settings.maxFret} 사이`);
+    highlightRow(p.string.midi);
+  }
+  function highlightRow(stringMidi) {
+    const disp = tuning().slice().reverse();
+    disp.forEach((s, row) => {
+      if (s.midi === stringMidi) return;
+      el('rect', { x: G.labelW, y: G.top + row * G.rowH, width: G.width - G.labelW, height: G.rowH, class: 'row-dim' }, marksLayer);
+    });
+  }
+  function onFindClick(stringMidi, fret) {
+    const q = state.q;
+    if (state.locked || !q) return;
+    if (stringMidi !== q.pos.string.midi) { setPrompt($('prompt').innerHTML, `${q.pos.string.name}줄을 눌러주세요`, 'bad'); return; }
+    const ms = performance.now() - state.qStart;
+    const ok = q.answers.includes(fret);
+    state.locked = true;
+    scoreAnswer(ok);
+    clearMarks();
+    highlightRow(stringMidi);
+    if (ok) {
+      record(keyOf(stringMidi, fret), true, ms);
+      mark(stringMidi, fret, 'good', noteName(q.pos.pc));
+      q.answers.filter(f => f !== fret).forEach(f => mark(stringMidi, f, 'hint', noteName(q.pos.pc)));
+      play(stringMidi + fret);
+      setPrompt(`정답! ${q.pos.string.name}줄 <span class="big">${fret}</span>프렛`, `${(ms / 1000).toFixed(1)}초`, 'good');
+      scheduleNext(800);
+    } else {
+      record(q.pos.key, false, ms);
+      mark(stringMidi, fret, 'bad', noteName(pcOf(stringMidi, fret)));
+      q.answers.forEach(f => mark(stringMidi, f, 'hint', noteName(q.pos.pc)));
+      buzz();
+      setPrompt(`그 자리는 <span class="big">${noteName(pcOf(stringMidi, fret))}</span> — ${noteName(q.pos.pc)}은(는) ${q.answers.join(', ')}프렛`, '', 'bad');
+      scheduleNext(1900);
+    }
+  }
+
+  // 3) 모든 위치 찾기
+  function newAllQ() {
+    const pcs = [...new Set(candidates().map(c => c.pc))];
+    let list = pcs.length > 1 ? pcs.filter(pc => pc !== state.lastPc) : pcs;
+    const pc = pickWeighted(list, pc => {
+      const keys = candidates().filter(c => c.pc === pc).map(c => c.key);
+      return keys.reduce((a, k) => a + weightOf(k), 0) / keys.length;
+    });
+    state.lastPc = pc;
+    const targets = candidates().filter(c => c.pc === pc);
+    const label = noteName(pc);
+    state.q = { type: 'all', pc, label, targets, found: new Set(), misses: 0,
+      title: `지판 위의 모든 <span class="big">${label}</span> 찾기` };
+    setPrompt(state.q.title, `0 / ${targets.length} · 실수 0`);
+  }
+
+  // 4) 오선보 읽기 — 같은 '높이'의 음을 지판에서 모두 찾기
+  function newStaffQ() {
+    // 출제 가능한 음높이(MIDI) 목록 — 범위 안에 최소 한 자리는 있음
+    const byMidi = {};
+    for (const c of candidates()) (byMidi[c.string.midi + c.fret] ||= []).push(c);
+    let midis = Object.keys(byMidi).map(Number);
+    if (midis.length > 1) midis = midis.filter(m => m !== state.lastMidi);
+    const midi = pickWeighted(midis, m => byMidi[m].reduce((a, c) => a + weightOf(c.key), 0) / byMidi[m].length);
+    state.lastMidi = midi;
+    const sp = spell(midi);
+    const targets = byMidi[midi];
+    const label = spelledName(sp);
+    state.q = { type: 'staff', midi, pc: midi % 12, label, targets, found: new Set(), misses: 0,
+      title: `악보의 음을 지판에서 <span class="big">모두</span> 찾기` };
+    drawStaff(sp);
+    setPrompt(state.q.title, `0 / ${targets.length} · 실수 0`);
+  }
+
+  // 3·4 공통: 정답 자리를 전부 눌러야 끝나는 문제
+  function onMultiClick(stringMidi, fret) {
+    const q = state.q;
+    if (state.locked || !q) return;
+    const key = keyOf(stringMidi, fret);
+    if (!activeStrings().some(s => s.midi === stringMidi)) return;
+    const hit = q.targets.find(t => t.key === key);
+    const ms = performance.now() - state.qStart;
+    let note = '';
+    if (hit) {
+      if (q.found.has(key)) return;
+      q.found.add(key);
+      record(key, true, ms / q.targets.length);
+      mark(stringMidi, fret, 'good', q.label);
+      play(stringMidi + fret, 0.6);
+    } else {
+      q.misses++;
+      buzz();
+      const miss = q.targets.find(t => !q.found.has(t.key));
+      if (miss) record(miss.key, false, ms);
+      const clickedPc = pcOf(stringMidi, fret);
+      const g = mark(stringMidi, fret, 'bad', noteName(clickedPc));
+      setTimeout(() => g && g.remove(), 900);
+      if (q.type === 'staff' && clickedPc === q.pc)
+        note = ` — 같은 ${noteName(clickedPc)}지만 옥타브가 ${stringMidi + fret > q.midi ? '높아요' : '낮아요'}`;
+    }
+    const done = q.found.size === q.targets.length;
+    setPrompt(q.title, `${q.found.size} / ${q.targets.length} · 실수 ${q.misses}${note}`, q.misses ? 'bad' : '');
+    if (done) {
+      state.locked = true;
+      const ok = q.misses === 0;
+      scoreAnswer(ok);
+      setPrompt(`${ok ? '완벽해요!' : '완료!'} <span class="big">${q.label}</span> ${q.targets.length}곳`,
+        `${(ms / 1000).toFixed(1)}초 · 실수 ${q.misses}`, ok ? 'good' : 'bad');
+      scheduleNext(1500);
+    }
+  }
+
+  // ---------- 오선보 (낮은음자리표, 베이스는 실음보다 한 옥타브 높게 기보) ----------
+  const LETTERS = 'CDEFGAB';
+  const SOL_LETTER = { C: '도', D: '레', E: '미', F: '파', G: '솔', A: '라', B: '시' };
+  function spell(midi, forceSharp = false) {
+    const w = midi + 12;  // 기보 음높이
+    const pc = w % 12, oct = Math.floor(w / 12) - 1;
+    const nat = NATURAL.has(pc);
+    const flat = !nat && !forceSharp && (settings.accStyle === 'flat' || (settings.accStyle === 'both' && Math.random() < 0.5));
+    const letter = (flat ? 'CDDEEFGGAABB' : 'CCDDEFFGGAAB')[pc];
+    return { letter, acc: nat ? '' : flat ? '♭' : '♯', step: LETTERS.indexOf(letter) + oct * 7, oct };
+  }
+  const spelledName = (sp) => (settings.naming === 'sol' ? SOL_LETTER[sp.letter] : sp.letter) + sp.acc;
+
+  function drawStaff(sp) {
+    const st = $('staff');
+    const half = 6, BOTTOM = 18, TOP = 26;  // G2 = 아래 첫 줄, A3 = 맨 윗줄
+    // 높이는 현재 설정 범위 기준으로 고정 (문제마다 크기가 바뀌지 않도록)
+    const strs = activeStrings();
+    const lowStep = spell(Math.min(...strs.map(s => s.midi)) + settings.minFret, true).step;
+    const highStep = spell(Math.max(...strs.map(s => s.midi)) + settings.maxFret, true).step;
+    const hi = Math.max(highStep + 2, TOP + 2), lo = Math.min(lowStep - 2, BOTTOM - 2);
+    const y = (s) => (hi - s) * half + 6;
+    const W = 170, H = (hi - lo) * half + 12;
+    st.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    st.style.height = Math.min(H, 190) + 'px';
+    st.innerHTML = '';
+    const line = (x1, x2, s, w = 1.4) => el('line', { x1, x2, y1: y(s), y2: y(s), stroke: '#2a2a2a', 'stroke-width': w }, st);
+    el('rect', { x: 0, y: 0, width: W, height: H, rx: 10, fill: '#f6f2e8' }, st);
+    for (let s = BOTTOM; s <= TOP; s += 2) line(8, W - 8, s);
+    // 낮은음자리표 (F선 = 넷째 줄, step 24)
+    const fy = y(24), cx = 22;
+    el('path', { d: `M ${cx} ${fy} C ${cx} ${fy - 16}, ${cx + 26} ${fy - 20}, ${cx + 28} ${fy - 2} C ${cx + 30} ${fy + 16}, ${cx + 14} ${fy + 32}, ${cx - 6} ${fy + 42}`,
+      fill: 'none', stroke: '#1d1d1d', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, st);
+    el('circle', { cx, cy: fy, r: 4.6, fill: '#1d1d1d' }, st);
+    el('circle', { cx: cx + 37, cy: fy - half, r: 2.6, fill: '#1d1d1d' }, st);
+    el('circle', { cx: cx + 37, cy: fy + half, r: 2.6, fill: '#1d1d1d' }, st);
+    // 덧줄
+    const nx = 118;
+    for (let s = BOTTOM - 2; s >= sp.step; s -= 2) line(nx - 14, nx + 14, s, 1.6);
+    for (let s = TOP + 2; s <= sp.step; s += 2) line(nx - 14, nx + 14, s, 1.6);
+    // 음표 머리 + 기둥
+    el('ellipse', { cx: nx, cy: y(sp.step), rx: 7.6, ry: 5.4, fill: '#111', transform: `rotate(-20 ${nx} ${y(sp.step)})` }, st);
+    const up = sp.step < 22;
+    el('line', { x1: up ? nx + 7 : nx - 7, x2: up ? nx + 7 : nx - 7, y1: y(sp.step) + (up ? -1 : 1),
+      y2: y(sp.step) + (up ? -38 : 38), stroke: '#111', 'stroke-width': 1.6 }, st);
+    if (sp.acc) {
+      const t = el('text', { x: nx - 22, y: y(sp.step) + (sp.acc === '♭' ? 3 : 1), 'font-size': 22, 'text-anchor': 'middle',
+        'dominant-baseline': 'central', fill: '#111', 'font-family': 'Segoe UI Symbol, Noto Sans Symbols, serif' }, st);
+      t.textContent = sp.acc;
+    }
+  }
+
+  // 4) 지판 보기
+  function showStudy() {
+    state.q = null;
+    const maxF = Math.max(settings.maxFret, 12);
+    for (const s of tuning())
+      for (let f = 0; f <= maxF; f++) {
+        const pc = pcOf(s.midi, f);
+        let cls = 'note' + (NATURAL.has(pc) ? '' : ' acc');
+        if (state.studyPc != null) cls += pc === state.studyPc ? ' hl' : ' faded';
+        else if (!inRange(f)) cls += ' faded';
+        mark(s.midi, f, cls, noteName(pc));
+      }
+    setPrompt('지판 보기', state.studyPc != null
+      ? `${noteName(state.studyPc)} 위치 강조 중 — 같은 버튼을 다시 누르면 해제`
+      : '칸을 누르면 소리가 나고, 아래 건반을 누르면 그 음의 위치만 강조돼요');
+    for (let pc = 0; pc < 12; pc++) answerBtns[pc].classList.toggle('sel', pc === state.studyPc);
+  }
+  function toggleStudyPc(pc) {
+    state.studyPc = state.studyPc === pc ? null : pc;
+    clearMarks(); showStudy();
+    if (state.studyPc != null) play(28 + ((pc - 4 + 12) % 12) + 12, 0.7);
+  }
+
+  // 5) 기록
+  function showStats() {
+    state.q = null;
+    const maxF = Math.max(settings.maxFret, 12);
+    let any = false;
+    for (const s of tuning())
+      for (let f = 0; f <= maxF; f++) {
+        const st = stats[keyOf(s.midi, f)];
+        if (!st) continue;
+        any = true;
+        const acc = st.c / (st.c + st.w);
+        const g = mark(s.midi, f, 'heat', Math.round(acc * 100) + '');
+        g.querySelector('circle').style.fill = `hsl(${Math.round(acc * 120)} 65% 42%)`;
+      }
+    setPrompt('내 기록', any ? '자주 틀리는 칸일수록 빨갛게 표시돼요 (‘약한 음 자주 출제’가 켜져 있으면 이 칸들이 더 자주 나와요)' : '아직 기록이 없어요. 연습을 시작해 보세요!');
+
+    const byPc = Array.from({ length: 12 }, () => ({ c: 0, w: 0, t: 0 }));
+    for (const k in stats) {
+      const [m, f] = k.split('-').map(Number);
+      const a = byPc[(m + f) % 12], st = stats[k];
+      a.c += st.c; a.w += st.w; a.t += st.t;
+    }
+    const grid = $('stats-grid');
+    grid.innerHTML = '';
+    byPc.forEach((a, pc) => {
+      const n = a.c + a.w;
+      const acc = n ? a.c / n : 0;
+      const card = document.createElement('div');
+      card.className = 'stat-card';
+      card.innerHTML = `<div class="n">${noteName(pc)}</div>
+        <div class="bar"><i style="width:${n ? acc * 100 : 0}%;background:hsl(${Math.round(acc * 120)} 65% 45%)"></i></div>
+        <small>${n ? `${Math.round(acc * 100)}% · ${n}회 · 평균 ${a.c ? (a.t / a.c / 1000).toFixed(1) : '–'}초` : '기록 없음'}</small>`;
+      grid.appendChild(card);
+    });
+    const names = { name: '음 이름 맞히기', find: '위치 찾기', staff: '오선보 읽기' };
+    const parts = Object.keys(names).filter(m => best[m] != null).map(m => `${names[m]} ${best[m]}개`);
+    $('best-line').textContent = parts.length ? '60초 챌린지 최고 기록 — ' + parts.join(' · ') : '';
+  }
+
+  // ---------- 지판 클릭 ----------
+  svg.addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell) return;
+    const s = Number(cell.dataset.s), f = Number(cell.dataset.f);
+    const mode = settings.mode;
+    if (mode === 'find') onFindClick(s, f);
+    else if (mode === 'all' || mode === 'staff') onMultiClick(s, f);
+    else if (mode === 'study') { play(s + f); setPrompt('지판 보기', `${tuning().find(t => t.midi === s).name}줄 ${f}프렛 = ${noteName(pcOf(s, f))}`); }
+  });
+
+  // ---------- 키보드 ----------
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') {
+      if (['name', 'find', 'all', 'staff'].includes(settings.mode)) { e.preventDefault(); nextQuestion(); }
+      return;
+    }
+    if (settings.mode !== 'name' && settings.mode !== 'study') return;
+    const k = e.key.toLowerCase();
+    if (!(k in LETTER_PC)) return;
+    let pc = LETTER_PC[k];
+    if (e.shiftKey) { if (k === 'e' || k === 'b') return; pc = (pc + 1) % 12; }
+    onAnswer(pc);
+  });
+
+  // ---------- 60초 챌린지 ----------
+  function startChallenge() {
+    if (state.challenge) { endChallenge(true); return; }
+    if (!['name', 'find', 'staff'].includes(settings.mode)) return;
+    state.session = { correct: 0, total: 0, streak: 0 };
+    updateScore();
+    const end = performance.now() + 60000;
+    $('timer-chip').hidden = false;
+    $('challenge-btn').textContent = '그만하기';
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      $('sc-timer').textContent = left;
+      if (left <= 0) endChallenge(false);
+    };
+    state.challenge = { id: setInterval(tick, 200), mode: settings.mode };
+    tick();
+    nextQuestion();
+  }
+  function endChallenge(aborted) {
+    const c = state.challenge;
+    if (!c) return;
+    clearInterval(c.id);
+    state.challenge = null;
+    $('timer-chip').hidden = true;
+    $('challenge-btn').textContent = '60초 챌린지';
+    if (aborted) return;
+    clearTimeout(state.advanceTimer);
+    state.locked = true;
+    clearMarks();
+    const score = state.session.correct;
+    const prev = best[c.mode];
+    const isBest = prev == null || score > prev;
+    if (isBest) { best[c.mode] = score; persist(); }
+    setPrompt(`⏱ 끝! <span class="big">${score}</span>개 정답`,
+      (isBest ? '🎉 새 최고 기록! ' : `최고 기록 ${prev}개 · `) + `정확도 ${state.session.total ? Math.round(score / state.session.total * 100) : 0}% — Space로 계속`,
+      isBest ? 'good' : '');
+    state.q = null;
+  }
+  $('challenge-btn').addEventListener('click', startChallenge);
+
+  // ---------- 모드 / 설정 UI ----------
+  function setMode(mode) {
+    if (state.challenge) endChallenge(true);
+    settings.mode = mode; persist();
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    const showAnswers = mode === 'name' || mode === 'study';
+    $('answers').style.display = showAnswers ? '' : 'none';
+    $('hint-keys').style.display = mode === 'name' ? '' : 'none';
+    $('stats-panel').hidden = mode !== 'stats';
+    $('challenge-btn').disabled = !['name', 'find', 'staff'].includes(mode);
+    $('staff').toggleAttribute('hidden', mode !== 'staff');
+    svg.classList.toggle('clickable', ['find', 'all', 'staff', 'study'].includes(mode));
+    if (mode !== 'study') state.studyPc = null;
+    nextQuestion();
+  }
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  function seg(id, getter, setter) {
+    const box = $(id);
+    const sync = () => box.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === String(getter())));
+    box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { setter(b.dataset.v); sync(); applySettings(); }));
+    sync();
+  }
+  seg('set-strings', () => settings.strings, v => { settings.strings = Number(v); });
+  seg('set-acc', () => settings.accidentals ? 'all' : 'nat', v => { settings.accidentals = v === 'all'; });
+  seg('set-accstyle', () => settings.accStyle, v => { settings.accStyle = v; });
+  seg('set-naming', () => settings.naming, v => { settings.naming = v; });
+
+  function buildActiveChecks() {
+    const box = $('set-active');
+    box.innerHTML = '';
+    tuning().slice().reverse().forEach(s => {
+      const lab = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !settings.disabled.includes(s.midi);
+      cb.addEventListener('change', () => {
+        settings.disabled = settings.disabled.filter(m => m !== s.midi);
+        if (!cb.checked) settings.disabled.push(s.midi);
+        if (settings.disabled.filter(m => tuning().some(t => t.midi === m)).length === tuning().length) {
+          settings.disabled = settings.disabled.filter(m => m !== s.midi); cb.checked = true; // 최소 한 줄
+        }
+        applySettings();
+      });
+      lab.append(cb, ' ' + s.name);
+      box.appendChild(lab);
+    });
+  }
+
+  const minIn = $('set-min'), maxIn = $('set-max');
+  function syncRange() { minIn.value = settings.minFret; maxIn.value = settings.maxFret; }
+  function onRange() {
+    let a = Math.max(0, Math.min(23, parseInt(minIn.value) || 0));
+    let b = Math.max(1, Math.min(24, parseInt(maxIn.value) || 12));
+    if (a >= b) { if (document.activeElement === minIn) b = Math.min(24, a + 1); else a = Math.max(0, b - 1); }
+    settings.minFret = a; settings.maxFret = b;
+    syncRange(); applySettings();
+  }
+  minIn.addEventListener('change', onRange);
+  maxIn.addEventListener('change', onRange);
+  document.querySelectorAll('#range-presets button').forEach(b => b.addEventListener('click', () => {
+    const [a, c] = b.dataset.r.split(',').map(Number);
+    settings.minFret = a; settings.maxFret = c; syncRange(); applySettings();
+  }));
+
+  const soundCb = $('set-sound'), weakCb = $('set-weak');
+  soundCb.checked = settings.sound; weakCb.checked = settings.weakFocus;
+  soundCb.addEventListener('change', () => { settings.sound = soundCb.checked; persist(); });
+  weakCb.addEventListener('change', () => { settings.weakFocus = weakCb.checked; persist(); });
+
+  $('reset-stats').addEventListener('click', () => {
+    if (!confirm('모든 연습 기록과 챌린지 최고 기록을 지울까요?')) return;
+    stats = {}; best = {}; persist(); nextQuestion();
+  });
+
+  function applySettings() {
+    persist();
+    buildActiveChecks();
+    drawBoard();
+    buildAnswers();
+    setMode(settings.mode);
+  }
+
+  // ---------- 시작 ----------
+  syncRange();
+  applySettings();
+})();
+</script>
+</body>
+</html>
